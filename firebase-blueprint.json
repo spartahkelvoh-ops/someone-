@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public profile for a SOMEONE member containing kindness level, stars, hugs, and avatar (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "profilePicture": { "type": "string", "maxLength": 90000 },
+        "avatarId": { "type": "string", "enum": ["sun", "leaf", "dove", "wave", "star", "lantern"] },
+        "totalStars": { "type": "integer" },
+        "totalHugs": { "type": "integer" },
+        "level": {
+          "type": "string",
+          "enum": ["New SOMEONE", "Trusted SOMEONE", "Group Unlock", "Super SOMEONE", "Guardian"]
+        },
+        "language": { "type": "string", "enum": ["en", "sw", "pt", "hi", "es", "fr"] },
+        "isOnline": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user", "guardian", "admin"] },
+        "isMuted": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "hasRewardAccount": { "type": "boolean" },
+        "lastAwardId": { "type": "string", "maxLength": 200 },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "name",
+        "profilePicture",
+        "avatarId",
+        "totalStars",
+        "totalHugs",
+        "level",
+        "language",
+        "isOnline",
+        "role",
+        "isMuted",
+        "isBanned",
+        "hasRewardAccount",
+        "lastAwardId",
+        "lastActiveAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and payout settings for a user (email, phone, reward payout details, data saver).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "rewardType": { "type": "string", "enum": ["", "data", "money"] },
+        "rewardDestination": { "type": "string", "maxLength": 80 },
+        "rewardNetwork": { "type": "string", "maxLength": 40 },
+        "dataSaver": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "rewardType", "rewardDestination", "rewardNetwork", "dataSaver", "createdAt", "updatedAt"]
+    },
+    "MatchQueueEntry": {
+      "title": "MatchQueueEntry",
+      "description": "Queue entry for 1-to-1 private kindness matchmaking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatarId": { "type": "string", "enum": ["sun", "leaf", "dove", "wave", "star", "lantern"] },
+        "totalStars": { "type": "integer" },
+        "level": {
+          "type": "string",
+          "enum": ["New SOMEONE", "Trusted SOMEONE", "Group Unlock", "Super SOMEONE", "Guardian"]
+        },
+        "language": { "type": "string", "enum": ["en", "sw", "pt", "hi", "es", "fr"] },
+        "status": { "type": "string", "enum": ["waiting", "matched"] },
+        "matchedChatId": { "type": "string", "maxLength": 128 },
+        "matchedWithUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "avatarId", "totalStars", "level", "language", "status", "matchedChatId", "matchedWithUid", "createdAt", "updatedAt"]
+    },
+    "PrivateChat": {
+      "title": "PrivateChat",
+      "description": "1-to-1 private kindness chat room between two users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantIds": { "type": "array" },
+        "userAId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userAName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "userAAvatar": { "type": "string", "maxLength": 32 },
+        "userAPicture": { "type": "string", "maxLength": 90000 },
+        "userALevel": { "type": "string", "maxLength": 32 },
+        "userALang": { "type": "string", "enum": ["en", "sw", "pt", "hi", "es", "fr"] },
+        "userBId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userBName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "userBAvatar": { "type": "string", "maxLength": 32 },
+        "userBPicture": { "type": "string", "maxLength": 90000 },
+        "userBLevel": { "type": "string", "maxLength": 32 },
+        "userBLang": { "type": "string", "enum": ["en", "sw", "pt", "hi", "es", "fr"] },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "endedBy": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "enum": ["random", "group_request", "super_inbox"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "participantIds",
+        "userAId",
+        "userAName",
+        "userAAvatar",
+        "userAPicture",
+        "userALevel",
+        "userALang",
+        "userBId",
+        "userBName",
+        "userBAvatar",
+        "userBPicture",
+        "userBLevel",
+        "userBLang",
+        "status",
+        "endedBy",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time text, compressed voice note, or hug event message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderAvatarId": { "type": "string", "maxLength": 32 },
+        "senderPicture": { "type": "string", "maxLength": 90000 },
+        "senderLevel": { "type": "string", "maxLength": 32 },
+        "type": { "type": "string", "enum": ["text", "voice", "hug", "system"] },
+        "text": { "type": "string", "maxLength": 1000 },
+        "audioData": { "type": "string", "maxLength": 180000 },
+        "audioDurationSec": { "type": "number" },
+        "targetLang": { "type": "string", "maxLength": 10 },
+        "helpedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "senderName", "senderAvatarId", "senderPicture", "senderLevel", "type", "text", "audioData", "audioDurationSec", "targetLang", "helpedCount", "createdAt"]
+    },
+    "VideoSignal": {
+      "title": "VideoSignal",
+      "description": "Low-data WebRTC signaling message for 144p/720p video and voice.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["offer", "answer", "ice", "hangup", "mode"] },
+        "payload": { "type": "string", "maxLength": 8000 },
+        "quality": { "type": "string", "enum": ["144p", "720p", "audio"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "kind", "payload", "quality", "createdAt"]
+    },
+    "CirclePresence": {
+      "title": "CirclePresence",
+      "description": "Online presence indicator for a member in a Group Circle.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "level": { "type": "string", "maxLength": 32 },
+        "totalStars": { "type": "integer" },
+        "avatarId": { "type": "string", "maxLength": 32 },
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "level", "totalStars", "avatarId", "isOnline", "lastSeenAt"]
+    },
+    "PrivateRequest": {
+      "title": "PrivateRequest",
+      "description": "Once-per-day private talk request sent from a Group Circle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "senderLevel": { "type": "string", "maxLength": 32 },
+        "senderStars": { "type": "integer" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "circleId": { "type": "string", "maxLength": 64 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "chatId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "senderName", "senderLevel", "senderStars", "recipientId", "recipientName", "circleId", "dateKey", "status", "chatId", "createdAt", "updatedAt"]
+    },
+    "StarAward": {
+      "title": "StarAward",
+      "description": "Idempotent record of stars awarded via chat rating or double-tap help.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stars": { "type": "integer" },
+        "reason": { "type": "string", "enum": ["message_help", "chat_rating"] },
+        "refId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "toUid", "stars", "reason", "refId", "createdAt"]
+    },
+    "BlockRecord": {
+      "title": "BlockRecord",
+      "description": "User block pair preventing re-matching.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "blockerId", "blockedId", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Safety report submitted from Private Chat or Circle message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedName": { "type": "string", "maxLength": 60 },
+        "contextType": { "type": "string", "enum": ["private_chat", "circle_message", "profile"] },
+        "contextId": { "type": "string", "maxLength": 128 },
+        "messageExcerpt": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "actioned"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterId", "reportedUid", "reportedName", "contextType", "contextId", "messageExcerpt", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Silent SOS alert triggered by triple-tap in chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 60 },
+        "contextType": { "type": "string", "enum": ["private_chat", "circle"] },
+        "contextId": { "type": "string", "maxLength": 128 },
+        "otherUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "senderName", "contextType", "contextId", "otherUid", "status", "createdAt", "updatedAt"]
+    },
+    "PartnerSponsor": {
+      "title": "PartnerSponsor",
+      "description": "Active institutional partner sponsoring Circles, Data, or Rewards for helpers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "partnerType": {
+          "type": "string",
+          "enum": ["Government", "Church", "School", "University", "Company", "NGO", "Hospital"]
+        },
+        "sponsorshipType": {
+          "type": "string",
+          "enum": ["circle", "data_for_helpers", "rewards_for_helpers"]
+        },
+        "circleId": { "type": "string", "maxLength": 64 },
+        "logoBadge": { "type": "string", "maxLength": 8 },
+        "thankYouMessage": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "partnerType", "sponsorshipType", "circleId", "logoBadge", "thankYouMessage", "isActive", "createdAt", "updatedAt"]
+    },
+    "PartnerInquiry": {
+      "title": "PartnerInquiry",
+      "description": "Inquiry submitted by an organization wishing to support SOMEONE.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "partnerType": {
+          "type": "string",
+          "enum": ["Government", "Church", "School", "University", "Company", "NGO", "Hospital"]
+        },
+        "sponsorshipFocus": {
+          "type": "string",
+          "enum": ["circle", "data_for_helpers", "rewards_for_helpers"]
+        },
+        "circleId": { "type": "string", "maxLength": 64 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["new", "contacted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "submittedByUid", "organizationName", "partnerType", "sponsorshipFocus", "circleId", "contactEmail", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public kindness profiles for SOMEONE members."
+    },
+    "/users_private/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated PII and Reward Account payout details."
+    },
+    "/match_queue/{userId}": {
+      "schema": { "$ref": "#/entities/MatchQueueEntry" },
+      "description": "Real-time waiting queue for 1-to-1 private kindness chat."
+    },
+    "/private_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/PrivateChat" },
+      "description": "1-to-1 private chat rooms."
+    },
+    "/private_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside a 1-to-1 private chat."
+    },
+    "/private_chats/{chatId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/VideoSignal" },
+      "description": "WebRTC signaling packets for 144p/HD video and voice."
+    },
+    "/circles/{circleId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages inside Group Circles."
+    },
+    "/circles/{circleId}/presence/{userId}": {
+      "schema": { "$ref": "#/entities/CirclePresence" },
+      "description": "Active member presence inside each Group Circle."
+    },
+    "/private_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PrivateRequest" },
+      "description": "Once-per-day private chat invitations sent from a Group Circle."
+    },
+    "/star_awards/{awardId}": {
+      "schema": { "$ref": "#/entities/StarAward" },
+      "description": "Deduplicated star awards from post-chat ratings and double-tap helpfulness."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockRecord" },
+      "description": "User block records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Safety reports reviewed by Guardians and Admin."
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Silent SOS alerts triggered by triple tap."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerSponsor" },
+      "description": "Active Partner sponsorships displayed on Circles and Support SOMEONE."
+    },
+    "/partner_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/PartnerInquiry" },
+      "description": "Partner contact submissions for Admin review."
+    }
+  }
+}

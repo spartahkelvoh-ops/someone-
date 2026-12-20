@@ -1,0 +1,835 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'phone'
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'spartahkelvoh@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function myUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasMyUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isGuardian() {
+      return isVerifiedUser() && hasMyUserDoc() && myUserDoc().totalStars >= 10000 && !myUserDoc().isBanned;
+    }
+
+    function isModerator() {
+      return isAdmin() || isGuardian();
+    }
+
+    function isValidLang(lang) {
+      return lang in ['en', 'sw', 'pt', 'hi', 'es', 'fr'];
+    }
+
+    function isValidAvatar(avatarId) {
+      return avatarId in ['sun', 'leaf', 'dove', 'wave', 'star', 'lantern'];
+    }
+
+    function isValidCircleId(circleId) {
+      return circleId in ['cant-sleep', 'lonely-tonight', 'mothers', 'students', 'pray-with-me', 'just-want-to-chat'];
+    }
+
+    function levelMatchesStars(stars, level) {
+      return (stars >= 0 && stars < 500 && level == 'New SOMEONE') ||
+        (stars >= 500 && stars < 1000 && level == 'Trusted SOMEONE') ||
+        (stars >= 1000 && stars < 3500 && level == 'Group Unlock') ||
+        (stars >= 3500 && stars < 10000 && level == 'Super SOMEONE') ||
+        (stars >= 10000 && level == 'Guardian');
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'profilePicture', 'avatarId', 'totalStars', 'totalHugs',
+          'level', 'language', 'isOnline', 'role', 'isMuted', 'isBanned',
+          'hasRewardAccount', 'lastAwardId', 'lastActiveAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'name', 'profilePicture', 'avatarId', 'totalStars', 'totalHugs',
+          'level', 'language', 'isOnline', 'role', 'isMuted', 'isBanned',
+          'hasRewardAccount', 'lastAwardId', 'lastActiveAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.profilePicture is string && data.profilePicture.size() <= 90000 &&
+        isValidAvatar(data.avatarId) &&
+        data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 10000000 &&
+        data.totalHugs is int && data.totalHugs >= 0 && data.totalHugs <= 10000000 &&
+        levelMatchesStars(data.totalStars, data.level) &&
+        isValidLang(data.language) &&
+        data.isOnline is bool &&
+        data.role in ['user', 'guardian', 'admin'] &&
+        data.isMuted is bool &&
+        data.isBanned is bool &&
+        data.hasRewardAccount is bool &&
+        data.lastAwardId is string && data.lastAwardId.size() <= 200 &&
+        data.lastActiveAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'phone', 'rewardType', 'rewardDestination',
+          'rewardNetwork', 'dataSaver', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'phone', 'rewardType', 'rewardDestination',
+          'rewardNetwork', 'dataSaver', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 32 &&
+        data.rewardType in ['', 'data', 'money'] &&
+        data.rewardDestination is string && data.rewardDestination.size() <= 80 &&
+        data.rewardNetwork is string && data.rewardNetwork.size() <= 40 &&
+        data.dataSaver is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatchQueue(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'avatarId', 'totalStars', 'level', 'language',
+          'status', 'matchedChatId', 'matchedWithUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'name', 'avatarId', 'totalStars', 'level', 'language',
+          'status', 'matchedChatId', 'matchedWithUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        isValidAvatar(data.avatarId) &&
+        data.totalStars is int && data.totalStars >= 0 &&
+        levelMatchesStars(data.totalStars, data.level) &&
+        isValidLang(data.language) &&
+        data.status in ['waiting', 'matched'] &&
+        data.matchedChatId is string && data.matchedChatId.size() <= 128 &&
+        data.matchedWithUid is string && data.matchedWithUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateChat(data, chatId) {
+      return data.keys().hasAll([
+          'id', 'participantIds', 'userAId', 'userAName', 'userAAvatar', 'userAPicture', 'userALevel', 'userALang',
+          'userBId', 'userBName', 'userBAvatar', 'userBPicture', 'userBLevel', 'userBLang',
+          'status', 'endedBy', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'participantIds', 'userAId', 'userAName', 'userAAvatar', 'userAPicture', 'userALevel', 'userALang',
+          'userBId', 'userBName', 'userBAvatar', 'userBPicture', 'userBLevel', 'userBLang',
+          'status', 'endedBy', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == chatId &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.participantIds[0] is string && data.participantIds[1] is string &&
+        isValidId(data.userAId) && isValidId(data.userBId) &&
+        data.userAId != data.userBId &&
+        data.participantIds.hasAll([data.userAId, data.userBId]) &&
+        data.userAName is string && data.userAName.size() >= 1 && data.userAName.size() <= 60 &&
+        data.userBName is string && data.userBName.size() >= 1 && data.userBName.size() <= 60 &&
+        data.userAAvatar is string && data.userAAvatar.size() <= 32 &&
+        data.userBAvatar is string && data.userBAvatar.size() <= 32 &&
+        data.userAPicture is string && data.userAPicture.size() <= 90000 &&
+        data.userBPicture is string && data.userBPicture.size() <= 90000 &&
+        data.userALevel is string && data.userALevel.size() <= 32 &&
+        data.userBLevel is string && data.userBLevel.size() <= 32 &&
+        isValidLang(data.userALang) && isValidLang(data.userBLang) &&
+        data.status in ['active', 'ended'] &&
+        data.endedBy is string && data.endedBy.size() <= 128 &&
+        data.source in ['random', 'group_request', 'super_inbox'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, msgId) {
+      return data.keys().hasAll([
+          'id', 'senderId', 'senderName', 'senderAvatarId', 'senderPicture', 'senderLevel',
+          'type', 'text', 'audioData', 'audioDurationSec', 'targetLang', 'helpedCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'senderId', 'senderName', 'senderAvatarId', 'senderPicture', 'senderLevel',
+          'type', 'text', 'audioData', 'audioDurationSec', 'targetLang', 'helpedCount', 'createdAt'
+        ]) &&
+        data.id == msgId &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.senderAvatarId is string && data.senderAvatarId.size() <= 32 &&
+        data.senderPicture is string && data.senderPicture.size() <= 90000 &&
+        data.senderLevel is string && data.senderLevel.size() <= 32 &&
+        data.type in ['text', 'voice', 'hug', 'system'] &&
+        data.text is string && data.text.size() <= 1000 &&
+        data.audioData is string && data.audioData.size() <= 180000 &&
+        data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 60 &&
+        data.targetLang is string && data.targetLang.size() <= 10 &&
+        data.helpedCount is int && data.helpedCount >= 0 && data.helpedCount <= 1000000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVideoSignal(data, signalId) {
+      return data.keys().hasAll(['id', 'senderId', 'kind', 'payload', 'quality', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'senderId', 'kind', 'payload', 'quality', 'createdAt']) &&
+        data.id == signalId &&
+        isValidId(data.senderId) &&
+        data.kind in ['offer', 'answer', 'ice', 'hangup', 'mode'] &&
+        data.payload is string && data.payload.size() <= 8000 &&
+        data.quality in ['144p', '720p', 'audio'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCirclePresence(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'level', 'totalStars', 'avatarId', 'isOnline', 'lastSeenAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'level', 'totalStars', 'avatarId', 'isOnline', 'lastSeenAt']) &&
+        data.uid == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.level is string && data.level.size() <= 32 &&
+        data.totalStars is int && data.totalStars >= 0 &&
+        isValidAvatar(data.avatarId) &&
+        data.isOnline is bool &&
+        data.lastSeenAt is timestamp;
+    }
+
+    function isValidPrivateRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'senderId', 'senderName', 'senderLevel', 'senderStars',
+          'recipientId', 'recipientName', 'circleId', 'dateKey', 'status',
+          'chatId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'senderId', 'senderName', 'senderLevel', 'senderStars',
+          'recipientId', 'recipientName', 'circleId', 'dateKey', 'status',
+          'chatId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == requestId &&
+        isValidId(data.senderId) && isValidId(data.recipientId) &&
+        data.senderId != data.recipientId &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 60 &&
+        data.senderLevel is string && data.senderLevel.size() <= 32 &&
+        data.senderStars is int && data.senderStars >= 0 &&
+        isValidCircleId(data.circleId) &&
+        data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        requestId == (data.senderId + '_' + data.recipientId + '_' + data.dateKey) &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.chatId is string && data.chatId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStarAward(data, awardId) {
+      return data.keys().hasAll(['id', 'fromUid', 'toUid', 'stars', 'reason', 'refId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'fromUid', 'toUid', 'stars', 'reason', 'refId', 'createdAt']) &&
+        data.id == awardId &&
+        isValidId(data.fromUid) && isValidId(data.toUid) &&
+        data.fromUid != data.toUid &&
+        data.stars is int && data.stars >= 1 && data.stars <= 5 &&
+        data.reason in ['message_help', 'chat_rating'] &&
+        data.refId is string && data.refId.size() >= 1 && data.refId.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBlockRecord(data, blockId) {
+      return data.keys().hasAll(['id', 'blockerId', 'blockedId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'blockerId', 'blockedId', 'createdAt']) &&
+        data.id == blockId &&
+        isValidId(data.blockerId) && isValidId(data.blockedId) &&
+        data.blockerId != data.blockedId &&
+        blockId == (data.blockerId + '_' + data.blockedId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reporterId', 'reportedUid', 'reportedName', 'contextType',
+          'contextId', 'messageExcerpt', 'reason', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'reporterId', 'reportedUid', 'reportedName', 'contextType',
+          'contextId', 'messageExcerpt', 'reason', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == reportId &&
+        isValidId(data.reporterId) && isValidId(data.reportedUid) &&
+        data.reportedName is string && data.reportedName.size() <= 60 &&
+        data.contextType in ['private_chat', 'circle_message', 'profile'] &&
+        data.contextId is string && data.contextId.size() <= 128 &&
+        data.messageExcerpt is string && data.messageExcerpt.size() <= 300 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300 &&
+        data.status in ['open', 'reviewed', 'actioned'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data, alertId) {
+      return data.keys().hasAll([
+          'id', 'senderId', 'senderName', 'contextType', 'contextId',
+          'otherUid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'senderId', 'senderName', 'contextType', 'contextId',
+          'otherUid', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == alertId &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() <= 60 &&
+        data.contextType in ['private_chat', 'circle'] &&
+        data.contextId is string && data.contextId.size() <= 128 &&
+        data.otherUid is string && data.otherUid.size() <= 128 &&
+        data.status in ['active', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartner(data, partnerId) {
+      return data.keys().hasAll([
+          'id', 'name', 'partnerType', 'sponsorshipType', 'circleId',
+          'logoBadge', 'thankYouMessage', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'partnerType', 'sponsorshipType', 'circleId',
+          'logoBadge', 'thankYouMessage', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == partnerId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.partnerType in ['Government', 'Church', 'School', 'University', 'Company', 'NGO', 'Hospital'] &&
+        data.sponsorshipType in ['circle', 'data_for_helpers', 'rewards_for_helpers'] &&
+        data.circleId is string && data.circleId.size() <= 64 &&
+        data.logoBadge is string && data.logoBadge.size() >= 1 && data.logoBadge.size() <= 8 &&
+        data.thankYouMessage is string && data.thankYouMessage.size() <= 240 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+          'id', 'submittedByUid', 'organizationName', 'partnerType',
+          'sponsorshipFocus', 'circleId', 'contactEmail', 'message', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'submittedByUid', 'organizationName', 'partnerType',
+          'sponsorshipFocus', 'circleId', 'contactEmail', 'message', 'status', 'createdAt'
+        ]) &&
+        data.id == inquiryId &&
+        isValidId(data.submittedByUid) &&
+        data.organizationName is string && data.organizationName.size() >= 2 && data.organizationName.size() <= 100 &&
+        data.partnerType in ['Government', 'Church', 'School', 'University', 'Company', 'NGO', 'Hospital'] &&
+        data.sponsorshipFocus in ['circle', 'data_for_helpers', 'rewards_for_helpers'] &&
+        data.circleId is string && data.circleId.size() <= 64 &&
+        data.contactEmail is string && data.contactEmail.size() >= 3 && data.contactEmail.size() <= 160 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 600 &&
+        data.status in ['new', 'contacted'] &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry (read-only by owner)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Public kindness profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isModerator());
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().totalStars == 0 &&
+        incoming().totalHugs == 0 &&
+        incoming().level == 'New SOMEONE' &&
+        incoming().role == 'user' &&
+        incoming().isMuted == false &&
+        incoming().isBanned == false &&
+        incoming().hasRewardAccount == false &&
+        incoming().lastAwardId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastActiveAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner updates editable profile fields (cannot self-boost stars/hugs/role/mute/ban)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'profilePicture', 'avatarId', 'language', 'isOnline',
+              'hasRewardAccount', 'lastActiveAt', 'updatedAt'
+            ]) &&
+            (incoming().hasRewardAccount == false || existing().totalStars >= 3500)
+          ) ||
+          // Action 2: Another verified user atomically awards 1-5 stars backed by a unique StarAward doc
+          (
+            request.auth.uid != userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalStars', 'level', 'lastAwardId', 'updatedAt']) &&
+            isValidId(incoming().lastAwardId) &&
+            !exists(/databases/$(database)/documents/star_awards/$(incoming().lastAwardId)) &&
+            existsAfter(/databases/$(database)/documents/star_awards/$(incoming().lastAwardId)) &&
+            getAfter(/databases/$(database)/documents/star_awards/$(incoming().lastAwardId)).data.fromUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/star_awards/$(incoming().lastAwardId)).data.toUid == userId &&
+            incoming().totalStars == existing().totalStars + getAfter(/databases/$(database)/documents/star_awards/$(incoming().lastAwardId)).data.stars &&
+            levelMatchesStars(incoming().totalStars, incoming().level)
+          ) ||
+          // Action 3: Another verified user sends a Hug (+1 hug)
+          (
+            request.auth.uid != userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalHugs', 'updatedAt']) &&
+            incoming().totalHugs == existing().totalHugs + 1
+          ) ||
+          // Action 4: Guardian or Admin moderation
+          (
+            isModerator() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isMuted', 'isBanned', 'updatedAt'])
+          ) ||
+          // Action 5: Admin override
+          isAdmin()
+        );
+    }
+
+    // Isolated PII & Reward Payout accounts
+    match /users_private/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        (isOwner(userId) || isAdmin()) &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'phone', 'rewardType', 'rewardDestination', 'rewardNetwork', 'dataSaver', 'updatedAt'
+        ]);
+    }
+
+    // 1-to-1 Matchmaking Queue
+    match /match_queue/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && (
+        resource.data.status == 'waiting' ||
+        resource.data.uid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidMatchQueue(incoming(), userId) &&
+        incoming().totalStars == myUserDoc().totalStars &&
+        incoming().status == 'waiting' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidMatchQueue(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) && incoming().totalStars == myUserDoc().totalStars && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'avatarId', 'totalStars', 'level', 'language', 'status', 'matchedChatId', 'matchedWithUid', 'updatedAt'
+          ])) ||
+          (
+            request.auth.uid != userId &&
+            existing().status == 'waiting' &&
+            incoming().status == 'matched' &&
+            incoming().matchedWithUid == request.auth.uid &&
+            incoming().matchedChatId.size() > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'matchedChatId', 'matchedWithUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 1-to-1 Private Chats
+    match /private_chats/{chatId} {
+      allow get: if isValidId(chatId) && isVerifiedUser() && (
+        existing().userAId == request.auth.uid ||
+        existing().userBId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.userAId == request.auth.uid ||
+        resource.data.userBId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(chatId) &&
+        isVerifiedUser() &&
+        isValidPrivateChat(incoming(), chatId) &&
+        (incoming().userAId == request.auth.uid || incoming().userBId == request.auth.uid) &&
+        incoming().status == 'active' &&
+        incoming().endedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(chatId) &&
+        isVerifiedUser() &&
+        isValidPrivateChat(incoming(), chatId) &&
+        incoming().id == existing().id &&
+        incoming().userAId == existing().userAId &&
+        incoming().userBId == existing().userBId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            (existing().userAId == request.auth.uid || existing().userBId == request.auth.uid) &&
+            existing().status != 'ended' &&
+            incoming().status == 'ended' &&
+            incoming().endedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedBy', 'updatedAt'])
+          )
+        );
+
+      // Private Chat Messages (Master Gate)
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && isVerifiedUser() && (
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isValidId(chatId) && isVerifiedUser() && (
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid ||
+          isAdmin()
+        );
+
+        allow create: if isValidId(chatId) && isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidChatMessage(incoming(), messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().helpedCount == 0 &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/private_chats/$(chatId)) && (
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+          );
+
+        allow update: if isValidId(chatId) && isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidChatMessage(incoming(), messageId) &&
+          incoming().id == existing().id &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['helpedCount']) &&
+          incoming().helpedCount == existing().helpedCount + 1 &&
+          (
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+          );
+      }
+
+      // Low-Data WebRTC Video & Voice Signals (Master Gate)
+      match /signals/{signalId} {
+        allow get: if isValidId(chatId) && isValidId(signalId) && isVerifiedUser() && (
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+        );
+        allow list: if isValidId(chatId) && isVerifiedUser() && (
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+        );
+        allow create: if isValidId(chatId) && isValidId(signalId) &&
+          isVerifiedUser() &&
+          isValidVideoSignal(incoming(), signalId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time && (
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+            get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+          );
+        allow delete: if isValidId(chatId) && isValidId(signalId) && isVerifiedUser() && (
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userAId == request.auth.uid ||
+          get(/databases/$(database)/documents/private_chats/$(chatId)).data.userBId == request.auth.uid
+        );
+      }
+    }
+
+    // Group Circles (Unlocked at 1000+ stars)
+    match /circles/{circleId} {
+      match /messages/{messageId} {
+        allow get: if isValidCircleId(circleId) && isValidId(messageId) && isVerifiedUser() && (
+          isAdmin() || (hasMyUserDoc() && myUserDoc().totalStars >= 1000 && !myUserDoc().isBanned)
+        );
+        allow list: if isValidCircleId(circleId) && isVerifiedUser() && (
+          isAdmin() || (hasMyUserDoc() && myUserDoc().totalStars >= 1000 && !myUserDoc().isBanned)
+        );
+
+        allow create: if isValidCircleId(circleId) && isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidChatMessage(incoming(), messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().helpedCount == 0 &&
+          incoming().createdAt == request.time && (
+            isAdmin() || (
+              hasMyUserDoc() &&
+              myUserDoc().totalStars >= 1000 &&
+              !myUserDoc().isMuted &&
+              !myUserDoc().isBanned
+            )
+          );
+
+        allow update: if isValidCircleId(circleId) && isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidChatMessage(incoming(), messageId) &&
+          incoming().id == existing().id &&
+          incoming().senderId == existing().senderId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['helpedCount']) &&
+          incoming().helpedCount == existing().helpedCount + 1 && (
+            isAdmin() || (hasMyUserDoc() && myUserDoc().totalStars >= 1000 && !myUserDoc().isBanned)
+          );
+
+        allow delete: if isValidCircleId(circleId) && isValidId(messageId) && isModerator();
+      }
+
+      match /presence/{userId} {
+        allow get: if isValidCircleId(circleId) && isValidId(userId) && isVerifiedUser();
+        allow list: if isValidCircleId(circleId) && isVerifiedUser() && resource.data.isOnline == true;
+
+        allow create: if isValidCircleId(circleId) && isValidId(userId) &&
+          isOwner(userId) &&
+          isValidCirclePresence(incoming(), userId) &&
+          incoming().lastSeenAt == request.time && (
+            isAdmin() || (hasMyUserDoc() && myUserDoc().totalStars >= 1000 && !myUserDoc().isBanned)
+          );
+
+        allow update: if isValidCircleId(circleId) && isValidId(userId) &&
+          (isOwner(userId) || isModerator()) &&
+          isValidCirclePresence(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().lastSeenAt == request.time && (
+            isOwner(userId) ||
+            (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'lastSeenAt']))
+          );
+
+        allow delete: if isValidCircleId(circleId) && isValidId(userId) && (isOwner(userId) || isModerator());
+      }
+    }
+
+    // Once-per-day Private Talk Requests from Group Circles
+    match /private_requests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        (resource == null && requestId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+_[0-9]{4}-[0-9]{2}-[0-9]{2}$')) ||
+        (resource != null && (existing().senderId == request.auth.uid || existing().recipientId == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.senderId == request.auth.uid ||
+        resource.data.recipientId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidPrivateRequest(incoming(), requestId) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().chatId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidPrivateRequest(incoming(), requestId) &&
+        incoming().id == existing().id &&
+        incoming().senderId == existing().senderId &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status == 'pending' &&
+        incoming().status in ['accepted', 'declined'] &&
+        existing().recipientId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'chatId', 'updatedAt']);
+    }
+
+    // Deduplicated Star Awards
+    match /star_awards/{awardId} {
+      allow get: if isValidId(awardId) && isVerifiedUser() && (
+        (resource == null && awardId.matches('.*_' + request.auth.uid + '$')) ||
+        (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(awardId) &&
+        isVerifiedUser() &&
+        isValidStarAward(incoming(), awardId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(incoming().toUid));
+    }
+
+    // User Blocks
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId) && isVerifiedUser() && existing().blockerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.blockerId == request.auth.uid;
+
+      allow create: if isValidId(blockId) &&
+        isVerifiedUser() &&
+        isValidBlockRecord(incoming(), blockId) &&
+        incoming().blockerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow delete: if isValidId(blockId) && isVerifiedUser() && existing().blockerId == request.auth.uid;
+    }
+
+    // Safety Reports
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isModerator() || (isVerifiedUser() && existing().reporterId == request.auth.uid)
+      );
+      allow list: if isModerator() || (isVerifiedUser() && resource.data.reporterId == request.auth.uid);
+
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidReport(incoming(), reportId) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reportId) &&
+        isModerator() &&
+        isValidReport(incoming(), reportId) &&
+        incoming().id == existing().id &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'actioned' || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    // Silent SOS Alerts (Triple Tap)
+    match /sos_alerts/{alertId} {
+      allow get: if isValidId(alertId) && (
+        isModerator() || (isVerifiedUser() && existing().senderId == request.auth.uid)
+      );
+      allow list: if isModerator() || (isVerifiedUser() && resource.data.senderId == request.auth.uid);
+
+      allow create: if isValidId(alertId) &&
+        isVerifiedUser() &&
+        isValidSosAlert(incoming(), alertId) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(alertId) &&
+        isModerator() &&
+        isValidSosAlert(incoming(), alertId) &&
+        incoming().id == existing().id &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'resolved' || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    // Active Partner Sponsorships
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && isSignedIn() && (existing().isActive == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.isActive == true || isAdmin());
+
+      allow create: if isValidId(partnerId) &&
+        isAdmin() &&
+        isValidPartner(incoming(), partnerId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(partnerId) &&
+        isAdmin() &&
+        isValidPartner(incoming(), partnerId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(partnerId) && isAdmin();
+    }
+
+    // Partner Support Inquiries
+    match /partner_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && (
+        isAdmin() || (isVerifiedUser() && existing().submittedByUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.submittedByUid == request.auth.uid);
+
+      allow create: if isValidId(inquiryId) &&
+        isVerifiedUser() &&
+        isValidPartnerInquiry(incoming(), inquiryId) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(inquiryId) &&
+        isAdmin() &&
+        isValidPartnerInquiry(incoming(), inquiryId) &&
+        incoming().id == existing().id &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+  }
+}

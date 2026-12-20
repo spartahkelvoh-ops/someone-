@@ -1,0 +1,11 @@
+{
+  "name": "Someone ",
+  "description": "Never feel lonely ",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
